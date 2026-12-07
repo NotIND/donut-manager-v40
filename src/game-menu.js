@@ -42,6 +42,8 @@ function attach(s,c,current,notify=()=>{}){
  c.on('windowClose',()=>{if(current())notify('Java inventory menu closed.');});
  c._client?.on('packet',(p,m)=>{if(!current())return;if(m?.name==='show_dialog'){try{s.javaDialog=X.dialogPacket(p,label);notify('Java dialog received.');}catch{notify('Java dialog could not be interpreted.');}}else if(m?.name==='clear_dialog')s.javaDialog=null;else if(['open_window','open_screen','open_horse_window'].includes(m?.name))notify('Java server menu packet received: '+m.name);});
 }
+// Invalid inventory data must never leave clickable stale stacks on screen.
+function invalidateInventory(s){s.bedCursor=null;s.bedCursorRev=(s.bedCursorRev??0)+1;s.bedPending=null;if(s.bedContainer){s.bedContainer.slots=[];s.bedContainer.source=null;s.bedContainer.counter++;}}
 function snapshot(s){
  if(s?.status!=='ONLINE'||!s.client)return null;
  if(s.edition==='bedrock'){const f=s.gameForm;if(!f)return X.containerView(s,label);const {formId,...view}=f;return view;}
@@ -65,7 +67,7 @@ async function act(s,input){
  if(v.kind==='dialog')return X.dialogAct(s,input);
  if(v.kind==='bedrock-container')return X.containerAct(s,input,label);
  if(v.kind==='bedrock'){
-  const form=s.gameForm,packet=formResponse(form,input.action,input.index,input.values);s.gameForm=null; // consume before submitting; never auto-resend
+  const form=s.gameForm,packet=formResponse(form,input.action,input.index,input.values);if(c.serializer?.createPacketBuffer){const bytes=c.serializer.createPacketBuffer({name:'modal_form_response',params:packet});if(!Buffer.isBuffer(bytes)||!bytes.length)throw Error('Form response could not be encoded.');}s.gameForm=null; // consume before submitting; never auto-resend
   c.queue('modal_form_response',packet);return {status:'submitted'};
  }
  if(input.rev!==v.rev)throw Error('Menu contents changed. Refresh before clicking.');
@@ -74,4 +76,4 @@ async function act(s,input){
  const w=c.currentWindow;s.gameMenuBusy=true;
  try{if(input.action==='close')await c.closeWindow(w);else {s.lastMenuClick=v.token+':'+v.rev;await c.clickWindow(input.index,0,0);}return {status:'submitted'};}finally{s.gameMenuBusy=false;}
 }
-module.exports={attach,snapshot,act,formPacket,formResponse,label};
+module.exports={invalidateInventory,attach,snapshot,act,formPacket,formResponse,label};
